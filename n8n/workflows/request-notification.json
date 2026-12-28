@@ -1,0 +1,152 @@
+{
+  "name": "LendLoop - Request Notification",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## LendLoop: Request Notification Workflow\n\n1. Receives signed `POST /webhook/lendloop-request-event` from Convex.\n2. Verifies `X-LendLoop-Signature` (HMAC-SHA256) and 5-min timestamp replay window using `$env.LENDLOOP_OUTBOUND_SECRET`.\n3. Rejects invalid signatures immediately with HTTP 401.\n4. Logs a minimal mock notification (swap **Send Mock Notification** for SMTP, Slack, or Discord using n8n Credentials when ready).\n\n**Error handling:** In Workflow Settings, set **Error Workflow** to `LendLoop - Error Handler`.",
+        "height": 220,
+        "width": 520
+      },
+      "id": "a1b2c3d4-1001-4000-8000-000000000001",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 40]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-request-event",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "a1b2c3d4-1001-4000-8000-000000000002",
+      "name": "Request Event Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [180, 340],
+      "webhookId": "lendloop-request-event"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\n\nconst secret = $env.LENDLOOP_OUTBOUND_SECRET || '';\nif (secret.length < 16) {\n  throw new Error('LENDLOOP_OUTBOUND_SECRET is missing or too short.');\n}\n\nconst item = $input.first();\nconst headers = item.json.headers || {};\nconst timestamp = headers['x-lendloop-timestamp'] || headers['X-LendLoop-Timestamp'] || '';\nconst signature = headers['x-lendloop-signature'] || headers['X-LendLoop-Signature'] || '';\n\n// Recover exact raw body bytes when available (prevents JSON key-order mismatch)\nlet rawBody = '';\nif (item.binary && item.binary.data) {\n  const buffer = await this.helpers.getBinaryDataBuffer(0, 'data');\n  rawBody = buffer.toString('utf8');\n} else if (typeof item.json.body === 'string') {\n  rawBody = item.json.body;\n} else {\n  rawBody = JSON.stringify(item.json.body ?? {});\n}\n\nconst maxAgeMs = 5 * 60 * 1000;\nconst tsNum = Number(timestamp);\nconst timestampValid = /^\\d+$/.test(timestamp) && Number.isFinite(tsNum) && Math.abs(Date.now() - tsNum) <= maxAgeMs;\n\nlet signatureValid = false;\nif (timestampValid && signature.startsWith('sha256=')) {\n  const expected = 'sha256=' + crypto\n    .createHmac('sha256', secret)\n    .update(`${timestamp}.${rawBody}`)\n    .digest('hex');\n  const a = Buffer.from(expected, 'utf8');\n  const b = Buffer.from(signature.toLowerCase(), 'utf8');\n  signatureValid = a.length === b.length && crypto.timingSafeEqual(a, b);\n}\n\nif (!signatureValid) {\n  return [{ json: { valid: false, reason: 'Invalid or expired webhook signature.' } }];\n}\n\nconst payload = JSON.parse(rawBody);\nreturn [{\n  json: {\n    valid: true,\n    eventType: payload.eventType,\n    idempotencyKey: payload.idempotencyKey,\n    loanId: payload.loanId,\n    toolName: payload.toolName,\n    status: payload.status,\n    startDate: payload.startDate,\n    endDate: payload.endDate,\n    recipientName: payload.recipientName,\n    recipientEmail: payload.recipientEmail,\n    actorName: payload.actorName,\n  },\n}];"
+      },
+      "id": "a1b2c3d4-1001-4000-8000-000000000003",
+      "name": "Verify HMAC Signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 340]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "sig-check",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-1001-4000-8000-000000000004",
+      "name": "Signature Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [660, 340]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"error\": \"Invalid or expired webhook signature.\" }",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "a1b2c3d4-1001-4000-8000-000000000005",
+      "name": "Respond 401 Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [920, 480]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\n\nlet subject = '';\nlet message = '';\n\nif (d.eventType === 'request_created') {\n  subject = `New borrow request for ${d.toolName}`;\n  message = `Hi ${d.recipientName}, ${d.actorName} requested to borrow \"${d.toolName}\" from ${d.startDate} to ${d.endDate}.`;\n} else if (d.status === 'approved') {\n  subject = `Borrow request approved: ${d.toolName}`;\n  message = `Hi ${d.recipientName}, ${d.actorName} approved your request for \"${d.toolName}\" (${d.startDate} to ${d.endDate}).`;\n} else if (d.status === 'declined') {\n  subject = `Borrow request declined: ${d.toolName}`;\n  message = `Hi ${d.recipientName}, ${d.actorName} could not approve your request for \"${d.toolName}\" (${d.startDate} to ${d.endDate}).`;\n} else if (d.status === 'returned') {\n  subject = `Tool return confirmed: ${d.toolName}`;\n  message = `Hi ${d.recipientName}, ${d.actorName} marked \"${d.toolName}\" as returned. Thanks for using LendLoop!`;\n} else {\n  subject = `LendLoop update: ${d.toolName}`;\n  message = `Hi ${d.recipientName}, status for \"${d.toolName}\" changed to ${d.status}.`;\n}\n\nreturn [{\n  json: {\n    idempotencyKey: d.idempotencyKey,\n    loanId: d.loanId,\n    eventType: d.eventType,\n    to: d.recipientEmail || d.recipientName,\n    subject,\n    message,\n    channel: 'n8n-mock-log',\n  },\n}];"
+      },
+      "id": "a1b2c3d4-1001-4000-8000-000000000006",
+      "name": "Format Minimal Notification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [920, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const n = $input.first().json;\n\n// Default zero-dependency notification sink.\n// Swap this node for Send Email (SMTP), Slack, or Discord using n8n Credentials.\nconsole.log(JSON.stringify({\n  source: 'lendloop-request-notification',\n  timestamp: new Date().toISOString(),\n  idempotencyKey: n.idempotencyKey,\n  eventType: n.eventType,\n  to: n.to,\n  subject: n.subject,\n  message: n.message,\n}));\n\nreturn [{ json: { ok: true, idempotencyKey: n.idempotencyKey, channel: n.channel, sentAt: Date.now() } }];"
+      },
+      "id": "a1b2c3d4-1001-4000-8000-000000000007",
+      "name": "Send Mock Notification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1160, 260],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, idempotencyKey: $json.idempotencyKey, channel: $json.channel }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a1b2c3d4-1001-4000-8000-000000000008",
+      "name": "Respond 200 OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1400, 260]
+    }
+  ],
+  "connections": {
+    "Request Event Webhook": {
+      "main": [[{ "node": "Verify HMAC Signature", "type": "main", "index": 0 }]]
+    },
+    "Verify HMAC Signature": {
+      "main": [[{ "node": "Signature Valid?", "type": "main", "index": 0 }]]
+    },
+    "Signature Valid?": {
+      "main": [
+        [{ "node": "Format Minimal Notification", "type": "main", "index": 0 }],
+        [{ "node": "Respond 401 Unauthorized", "type": "main", "index": 0 }]
+      ]
+    },
+    "Format Minimal Notification": {
+      "main": [[{ "node": "Send Mock Notification", "type": "main", "index": 0 }]]
+    },
+    "Send Mock Notification": {
+      "main": [[{ "node": "Respond 200 OK", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [{ "name": "lendloop" }],
+  "meta": {
+    "instanceId": "lendloop-template"
+  }
+}

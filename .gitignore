@@ -1,0 +1,33 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.js
+
+# Next.js
+/.next/
+/out/
+next-env.d.ts
+
+# Convex local state
+/.convex/
+
+# Environment variables (never commit real secrets!)
+.env
+.env*.local
+!*.example
+
+# n8n local runtime data
+/n8n/data/
+
+# Testing / logs
+/coverage
+*.log
+npm-debug.log*
+.DS_Store
+*.tsbuildinfo
+
+# Local AI editor tooling (keep submitted repo clean)
+/.agents/
+/.claude/
+/CLAUDE.md
+/skills-lock.json

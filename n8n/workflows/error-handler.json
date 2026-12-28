@@ -1,0 +1,80 @@
+{
+  "name": "LendLoop - Error Handler",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## LendLoop: Error Handler Workflow\n\nAssign this workflow as the **Error Workflow** in both:\n- `LendLoop - Request Notification`\n- `LendLoop - Overdue Reminders`\n\nWhenever a run fails, this strips any sensitive payload fields and sends a signed error summary to Convex so the failure is visible on `/admin` instead of failing silently.",
+        "height": 190,
+        "width": 520
+      },
+      "id": "c3d4e5f6-3001-4000-8000-000000000001",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 60]
+    },
+    {
+      "parameters": {},
+      "id": "c3d4e5f6-3001-4000-8000-000000000002",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [180, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\n\nconst baseUrl = ($env.N8N_CONVEX_SITE_URL || '').replace(/\\/$/, '');\nconst secret = $env.LENDLOOP_INBOUND_SECRET || '';\nif (!baseUrl || secret.length < 16) {\n  throw new Error('Missing N8N_CONVEX_SITE_URL or LENDLOOP_INBOUND_SECRET.');\n}\n\nconst err = $input.first().json;\n// Data minimization: send metadata only — never forward user payloads or emails.\nconst payload = {\n  workflowName: String(err.workflow?.name || 'unknown-workflow').slice(0, 120),\n  executionId: String(err.execution?.id || Date.now()).slice(0, 120),\n  nodeName: err.execution?.lastNodeExecuted ? String(err.execution.lastNodeExecuted).slice(0, 120) : undefined,\n  errorMessage: String(err.execution?.error?.message || 'Workflow execution failed').slice(0, 400),\n};\n\nconsole.error(JSON.stringify({ source: 'lendloop-workflow-error', ...payload }));\n\nconst rawBody = JSON.stringify(payload);\nconst timestamp = String(Date.now());\nconst signature = 'sha256=' + crypto\n  .createHmac('sha256', secret)\n  .update(`${timestamp}.${rawBody}`)\n  .digest('hex');\n\nreturn [{\n  json: {\n    url: `${baseUrl}/api/n8n/workflow-error`,\n    timestamp,\n    signature,\n    rawBody,\n  },\n}];"
+      },
+      "id": "c3d4e5f6-3001-4000-8000-000000000003",
+      "name": "Sign Safe Error Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" },
+            { "name": "X-LendLoop-Timestamp", "value": "={{ $json.timestamp }}" },
+            { "name": "X-LendLoop-Signature", "value": "={{ $json.signature }}" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.rawBody }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "c3d4e5f6-3001-4000-8000-000000000004",
+      "name": "Report Error to Convex",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 320],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [[{ "node": "Sign Safe Error Summary", "type": "main", "index": 0 }]]
+    },
+    "Sign Safe Error Summary": {
+      "main": [[{ "node": "Report Error to Convex", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [{ "name": "lendloop" }],
+  "meta": {
+    "instanceId": "lendloop-template"
+  }
+}
