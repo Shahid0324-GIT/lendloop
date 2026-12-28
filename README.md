@@ -2,6 +2,8 @@
 
 > **Borrow what you need. Lend what you don't.**
 
+*Take-home assessment built for the Full-Stack Developer role at **Fluence International, Inc.***
+
 LendLoop is a neighborhood tool-lending board built with **Next.js (App Router)**, **Clerk**, **Convex**, **TypeScript**, and **n8n**. Neighbors can browse publicly available tool names/categories, sign in to list or borrow tools, manage loan requests, and receive automated, HMAC-signed notifications and daily overdue reminders.
 
 ---
