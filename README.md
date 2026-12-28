@@ -34,22 +34,65 @@ flowchart LR
 
 ### Happy Paths
 
-#### n8n Automation — All 3 Published Workflows
+#### 1. Public Landing Page (Data Minimization)
+![LendLoop public page showing only tool name and category](./docs/screenshots/01-public-landing.png)
+
+*Unauthenticated visitors see **only** tool name and category (`listPublicAvailable` strips owner details, condition, description, and timestamps server-side).*
+
+#### 2. Neighborhood Catalog & Category Filters
+![Authenticated catalog with category filter chips and availability badges](./docs/screenshots/02-catalog.png)
+
+*Signed-in neighbors filter tools by category, see real-time availability (`Available` / `On loan`), and can request to borrow tools owned by others.*
+
+#### 3. My Listings (Owner CRUD)
+![My listings view with Edit and Delete controls](./docs/screenshots/03-my-listings.png)
+
+*Users create, edit, and delete only their own tool listings (enforced in Convex).*
+
+#### 4. Incoming Requests (Lender View)
+![Incoming requests showing Overdue Hammer loan, returned loans, and automation activity](./docs/screenshots/04-incoming-requests.png)
+
+*Lenders approve/decline pending requests, mark approved loans returned, and see inline automation activity.*
+
+#### 5. My Requests (Borrower View + Bonus Overdue Reminder)
+![Borrower My requests view showing Overdue badge, Reminder sent, returned notifications, and failed notification](./docs/screenshots/06-my-requests-overdue.png)
+
+*Shows the full lifecycle in one screen: an **`Overdue`** loan with **`Reminder sent 9 minutes ago`**, returned confirmations, and a visible failure state.*
+
+#### 6. Admin Console — All Loans
+![Admin console showing all neighborhood loans](./docs/screenshots/07-admin-all-loans.png)
+
+#### 7. Admin Console — Trusted Lender Management
+![Admin console Neighbors tab with Trusted Lender badge toggled on Alice Lender](./docs/screenshots/08-admin-neighbors-trusted.png)
+
+#### 8. n8n Automation — All 3 Published Workflows
 ![All 3 LendLoop n8n workflows published](./docs/screenshots/n8n-published-workflows.png)
 
 *`LendLoop - Request Notification`, `LendLoop - Overdue Reminders`, and `LendLoop - Error Handler` deployed independently in Docker n8n and published for live HMAC-signed automation.*
 
+---
+
 ### Failed & Guardrail Paths
 
-#### 1. Clerk Sign-In Guardrail (Unknown Account)
+#### 1. RBAC Denial — Non-Admin Visiting `/admin`
+![Non-admin user blocked from Admin console](./docs/screenshots/05-rbac-admin-denied.png)
+
+*Regular users cannot access the Admin console; Convex also enforces `requireAdmin(ctx)` on every admin query and mutation.*
+
+#### 2. Admin Automation Log — Errors, Retries & Idempotent Deliveries
+![Admin automation log showing failed workflow error, delivered reminder, and webhook logs](./docs/screenshots/09-admin-automation-log.png)
+
+*Failed n8n workflow runs reported by `LendLoop - Error Handler` appear prominently alongside delivered overdue reminders and webhook notifications with exact idempotency keys and attempt counts — nothing fails silently.*
+
+#### 3. Clerk Sign-In Guardrail (Unknown Account)
 ![Clerk sign-in modal rejecting unknown account](./docs/screenshots/auth-error-unknown-account.png)
 
 *Authentication fails clearly when signing in with an unregistered account instead of creating unauthorized access.*
 
-#### 2. Graceful Automation Fallback (No Silent Failure)
+#### 4. Graceful Automation Fallback (n8n Env Unconfigured)
 ![Borrow request showing skipped notification when n8n env vars are unset](./docs/screenshots/requests-skipped-fallback.png)
 
-*When n8n webhook env vars are not yet configured, the loan request still succeeds safely and surfaces **`Notification skipped (n8n env vars not configured)`** directly on the loan card so nothing fails silently.*
+*When n8n webhook env vars are not yet configured, the loan request still succeeds safely and surfaces **`Notification skipped (n8n env vars not configured)`** directly on the loan card.*
 
 ---
 
