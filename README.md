@@ -96,17 +96,6 @@ flowchart LR
 
 ---
 
-### 60–90 Second Demo Video Script
-Use **NVIDIA Overlay (`Alt + F9`)** or **Windows Game Bar (`Win + Alt + R`)** to record:
-1. **0:00–0:15 — Public page (signed out):** Show `/` displaying **only** tool name and category (zero owner details).
-2. **0:15–0:30 — Lender (`alice+clerk_test@example.com`, OTP `424242`):** Open **My listings** → list a tool → open **Catalog**.
-3. **0:30–0:45 — Borrower (`bob+clerk_test@example.com`, Incognito, OTP `424242`):** Request the tool → show live **toast notification** popping in Alice's tab!
-4. **0:45–1:00 — Approve + Overdue:** Approve in Alice's **Incoming** tab → show Bob's live toast + the **Overdue** Hammer loan with **Reminder sent** status.
-5. **1:00–1:15 — RBAC & Admin (`admin+clerk_test@example.com`, OTP `424242`):** Show Alice blocked on `/admin` (*"Admin access required"*), then open `/admin` as Admin → toggle **Trusted Lender** → open **Automation log** showing `delivered`, `failed` (3 retries), `skipped`, and `workflow_error`.
-6. **1:15–1:30 — n8n:** Show the 3 **Published** workflows and an **Executions** entry with the verified HMAC run.
-
----
-
 ## Features
 
 - **Public page (`/`)**: Brand name, tagline, Clerk *"Sign in to lend or borrow"* CTA, and a strictly minimal read-only list of available tools (**name and category only**, zero owner details).
