@@ -30,6 +30,40 @@ flowchart LR
 
 ---
 
+## Demo & Screenshots
+
+### Happy Paths
+
+#### n8n Automation — All 3 Published Workflows
+![All 3 LendLoop n8n workflows published](./docs/screenshots/n8n-published-workflows.png)
+
+*`LendLoop - Request Notification`, `LendLoop - Overdue Reminders`, and `LendLoop - Error Handler` deployed independently in Docker n8n and published for live HMAC-signed automation.*
+
+### Failed & Guardrail Paths
+
+#### 1. Clerk Sign-In Guardrail (Unknown Account)
+![Clerk sign-in modal rejecting unknown account](./docs/screenshots/auth-error-unknown-account.png)
+
+*Authentication fails clearly when signing in with an unregistered account instead of creating unauthorized access.*
+
+#### 2. Graceful Automation Fallback (No Silent Failure)
+![Borrow request showing skipped notification when n8n env vars are unset](./docs/screenshots/requests-skipped-fallback.png)
+
+*When n8n webhook env vars are not yet configured, the loan request still succeeds safely and surfaces **`Notification skipped (n8n env vars not configured)`** directly on the loan card so nothing fails silently.*
+
+---
+
+### 60–90 Second Demo Video Script
+Use **NVIDIA Overlay (`Alt + F9`)** or **Windows Game Bar (`Win + Alt + R`)** to record:
+1. **0:00–0:15 — Public page (signed out):** Show `/` displaying **only** tool name and category (zero owner details).
+2. **0:15–0:30 — Lender (`alice+clerk_test@example.com`, OTP `424242`):** Open **My listings** → list a tool → open **Catalog**.
+3. **0:30–0:45 — Borrower (`bob+clerk_test@example.com`, Incognito, OTP `424242`):** Request the tool → show live **toast notification** popping in Alice's tab!
+4. **0:45–1:00 — Approve + Overdue:** Approve in Alice's **Incoming** tab → show Bob's live toast + the **Overdue** Hammer loan with **Reminder sent** status.
+5. **1:00–1:15 — RBAC & Admin (`admin+clerk_test@example.com`, OTP `424242`):** Show Alice blocked on `/admin` (*"Admin access required"*), then open `/admin` as Admin → toggle **Trusted Lender** → open **Automation log** showing `delivered`, `failed` (3 retries), `skipped`, and `workflow_error`.
+6. **1:15–1:30 — n8n:** Show the 3 **Published** workflows and an **Executions** entry with the verified HMAC run.
+
+---
+
 ## Features
 
 - **Public page (`/`)**: Brand name, tagline, Clerk *"Sign in to lend or borrow"* CTA, and a strictly minimal read-only list of available tools (**name and category only**, zero owner details).
